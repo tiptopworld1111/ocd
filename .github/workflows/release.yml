@@ -131,6 +131,9 @@ jobs:
           - name: linux-arm64
             os: ubuntu-22.04-arm
             target: aarch64-unknown-linux-gnu
+          - name: android-arm64
+            os: ubuntu-22.04
+            target: aarch64-linux-android
           - name: windows-x64
             os: windows-2022
             target: x86_64-pc-windows-msvc
@@ -147,6 +150,20 @@ jobs:
         run: |
           rustup toolchain install "$RUST_VERSION" --profile minimal --target ${{ matrix.target }}
           rustup default "$RUST_VERSION"
+      - name: Install Android NDK
+        if: matrix.name == 'android-arm64'
+        uses: android-actions/setup-android@v3
+      - name: Configure Android NDK
+        if: matrix.name == 'android-arm64'
+        shell: bash
+        run: |
+          sdkmanager --install "ndk;27.2.12479018"
+          ndk="$ANDROID_HOME/ndk/27.2.12479018"
+          toolchain="$ndk/toolchains/llvm/prebuilt/linux-x86_64/bin"
+          echo "ANDROID_NDK_HOME=$ndk" >> "$GITHUB_ENV"
+          echo "CC_aarch64_linux_android=$toolchain/aarch64-linux-android26-clang" >> "$GITHUB_ENV"
+          echo "AR_aarch64_linux_android=$toolchain/llvm-ar" >> "$GITHUB_ENV"
+          echo "CARGO_TARGET_AARCH64_LINUX_ANDROID_LINKER=$toolchain/aarch64-linux-android26-clang" >> "$GITHUB_ENV"
       - name: Download the web UI
         uses: actions/download-artifact@v8
         continue-on-error: true
@@ -157,6 +174,7 @@ jobs:
         shell: bash
         env:
           OCD_BUILD_VERSION: ${{ needs.meta.outputs.version }}
+          OCD_RELEASE_PLATFORM: ${{ matrix.name == 'android-arm64' && 'android-arm64' || '' }}
         run: |
           archive="$RUNNER_TEMP/web-ui/app-archive.bin"
           if [ -f "$archive" ]; then
@@ -171,7 +189,11 @@ jobs:
           name="ocd-${{ needs.meta.outputs.tag }}-${{ matrix.name }}"
           bin="target/${{ matrix.target }}/release/ocd"
           [ -f "$bin.exe" ] && bin="$bin.exe"
-          "$bin" --version
+          if [ "${{ matrix.name }}" = "android-arm64" ]; then
+            "$ANDROID_NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-readelf" -l "$bin" | grep -F "/system/bin/linker64"
+          else
+            "$bin" --version
+          fi
           mkdir -p "dist/$name"
           cp "$bin" LICENSE LICENSE-opencode README.md "dist/$name/"
           cd dist

@@ -1,0 +1,41 @@
+#!/data/data/com.termux/files/usr/bin/bash
+# Run the Linux ARM64 Bun runtime inside the user's Reroot Debian guest.
+# OCD can use this script as OCD_BUN_PATH on Android versions where the
+# Termux-native Bun package requires a newer Bionic API level.
+set -euo pipefail
+
+: "${HOME:?HOME is not set}"
+BUN="${OCD_TERMUX_BUN_LINUX_PATH:-$HOME/.local/share/ocd/bun/bun}"
+
+if [[ ! -x "$BUN" ]]; then
+  printf 'bun-reroot: executable not found: %s\n' "$BUN" >&2
+  printf 'Set OCD_TERMUX_BUN_LINUX_PATH to the Linux ARM64 Bun executable.\n' >&2
+  exit 127
+fi
+
+case "$PWD" in
+  "$HOME"|"$HOME"/*) ;;
+  *)
+    printf 'bun-reroot: working directory must be inside HOME to bind it into Reroot: %s\n' "$PWD" >&2
+    exit 2
+    ;;
+esac
+
+# Forward the environment OCD passes to the Bun sidecar, but strip Android
+# loader variables and replace PATH/TMPDIR with guest paths.
+guest_env=()
+while IFS= read -r -d '' item; do
+  case "$item" in
+    LD_PRELOAD=*|LD_LIBRARY_PATH=*|PREFIX=*|ANDROID_*|TERMUX_*|PWD=*|OLDPWD=*|SHLVL=*|_=*)
+      continue
+      ;;
+  esac
+  guest_env+=("$item")
+done < <(env -0)
+
+guest_env+=("HOME=$HOME" "TMPDIR=/tmp" "PATH=/usr/local/bin:/usr/bin:/bin")
+
+exec proqkit run debian \
+  --bind "$HOME:$HOME" \
+  --cwd "$PWD" \
+  -- env "${guest_env[@]}" "$BUN" "$@"

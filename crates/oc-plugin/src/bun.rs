@@ -91,6 +91,27 @@ pub fn env_override() -> Option<PathBuf> {
         .map(PathBuf::from)
 }
 
+/// Finds a Bun executable supplied by the host environment (not downloaded by ocd).
+fn path_bun_from(paths: &std::ffi::OsStr) -> Option<PathBuf> {
+    let name = executable_name();
+    std::env::split_paths(paths)
+        .map(|directory| directory.join(name))
+        .find(|candidate| candidate.is_file())
+}
+
+/// Termux Bun packages can require newer Android API levels than the device provides.
+/// Probe the executable before handing it to the plugin supervisor.
+fn path_bun() -> Option<PathBuf> {
+    let candidate = path_bun_from(&std::env::var_os("PATH")?)?;
+    let status = std::process::Command::new(&candidate)
+        .arg("--version")
+        .stdout(std::process::Stdio::null())
+        .stderr(std::process::Stdio::null())
+        .status()
+        .ok()?;
+    status.success().then_some(candidate)
+}
+
 pub fn sha256_hex(bytes: &[u8]) -> String {
     hex::encode(Sha256::digest(bytes))
 }
@@ -117,8 +138,19 @@ impl BunResolver {
         if let Some(path) = env_override() {
             return Ok(path);
         }
+        // Termux provides Bun as a native Android package. Prefer that over
+        // attempting to download a Linux/glibc Bun binary that cannot run on Bionic.
+        if cfg!(target_os = "android")
+            && let Some(path) = path_bun()
+        {
+            return Ok(path);
+        }
         let archive = current_archive().ok_or_else(|| {
-            format!("No pinned Bun {VERSION} build for {}-{}; set OCD_BUN_PATH", std::env::consts::OS, std::env::consts::ARCH)
+            if cfg!(target_os = "android") {
+                "No runnable Android Bun was found on PATH. This Android version may be too old for the packaged Bun; provide a compatible runtime with OCD_BUN_PATH.".to_string()
+            } else {
+                format!("No pinned Bun {VERSION} build for {}-{}; set OCD_BUN_PATH", std::env::consts::OS, std::env::consts::ARCH)
+            }
         })?;
         self.install(archive).await
     }
@@ -205,6 +237,14 @@ mod tests {
             assert!(ARCHIVES.iter().any(|a| a.name == name), "{name}");
         }
         assert!(ARCHIVES.iter().all(|a| a.sha256.len() == 64));
+    }
+
+    #[test]
+    fn finds_host_bun_on_path() {
+        let dir = tempfile::tempdir().unwrap();
+        let bun = dir.path().join(executable_name());
+        std::fs::write(&bun, b"bun").unwrap();
+        assert_eq!(path_bun_from(dir.path().as_os_str()), Some(bun));
     }
 
     #[test]

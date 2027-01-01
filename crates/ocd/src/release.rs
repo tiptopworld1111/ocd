@@ -427,7 +427,9 @@ pub fn parse_release(body: &Value) -> Result<Release, String> {
 pub const PLATFORM: Option<&str> = match option_env!("OCD_RELEASE_PLATFORM") {
     Some(p) if !p.is_empty() => Some(p),
     _ => {
-        if cfg!(all(target_os = "linux", target_arch = "x86_64")) {
+        if cfg!(all(target_os = "android", target_arch = "aarch64")) {
+            Some("android-arm64")
+        } else if cfg!(all(target_os = "linux", target_arch = "x86_64")) {
             Some("linux-x64")
         } else if cfg!(all(target_os = "linux", target_arch = "aarch64")) {
             Some("linux-arm64")
@@ -445,7 +447,7 @@ pub fn unsupported_platform() -> UpgradeError {
     UpgradeError::new(
         "No ocd release for this platform",
         format!(
-            "ocd releases are built for Linux (x86_64, ARM64), macOS on Apple silicon and Windows (x86_64); this is {} {}.",
+            "ocd releases are built for Android (ARM64), Linux (x86_64, ARM64), macOS on Apple silicon and Windows (x86_64); this is {} {}.",
             std::env::consts::OS,
             std::env::consts::ARCH
         ),
