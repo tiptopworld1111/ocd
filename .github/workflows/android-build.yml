@@ -32,11 +32,9 @@ jobs:
           java-version: "17"
 
       - name: Install Android NDK
-        uses: android-actions/setup-android@v3
-
-      - name: Configure Android NDK
         shell: bash
         run: |
+          yes | sdkmanager --licenses >/dev/null
           sdkmanager --install "ndk;27.2.12479018"
           ndk="$ANDROID_HOME/ndk/27.2.12479018"
           toolchain="$ndk/toolchains/llvm/prebuilt/linux-x86_64/bin"
