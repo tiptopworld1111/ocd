@@ -25,6 +25,12 @@ jobs:
           rustup toolchain install "$RUST_VERSION" --profile minimal --target aarch64-linux-android
           rustup default "$RUST_VERSION"
 
+      - name: Set up Java for Android SDK tools
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
       - name: Install Android NDK
         uses: android-actions/setup-android@v3
 
