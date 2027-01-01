@@ -16,7 +16,8 @@ A direct build on the phone is not reliable yet. The local Rust toolchain and
 Clang are usable, and compiling a Ring C translation unit directly succeeds,
 but Ring's Cargo build script is terminated with SIGSYS under the Android app's
 seccomp filter. The cross-build in GitHub Actions is the current build route.
-The Android workflow changes have not yet been run in CI.
+The GitHub Actions cross-build has now succeeded. The test executable was downloaded
+and run on the Android 8 / ARM64 phone.
 
 ## Bun plugin runtime on Android 8
 
@@ -50,7 +51,9 @@ variables and the guest's `PATH` / `TMPDIR`.
 - [x] Release workflow configured for NDK API 26.
 - [x] Android Bun lookup avoids selecting a broken host binary.
 - [x] Reroot Bun wrapper smoke-tested with Bun 1.4.4 (version and JS execution).
-- [ ] GitHub Actions Android build.
-- [ ] Native `ocd --version` and CLI smoke test on the phone.
-- [ ] Plugin host end-to-end test through the Reroot wrapper.
+- [x] GitHub Actions Android ARM64 build and ELF interpreter verification.
+- [x] Downloaded test binary; `ocd --version`, `--help`, MCP and plugin CLI smoke tests pass on Android 8.
+- [x] HTTP server starts, applies database migrations, and responds on localhost.
+- [x] Reroot Bun wrapper starts Bun 1.4.4 on the phone.
+- [ ] Plugin host end-to-end test with a real plugin through the Reroot wrapper.
 - [ ] Service, PTY, filesystem and upgrade integration tests on Android.
