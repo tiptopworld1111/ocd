@@ -1,0 +1,64 @@
+name: Android ARM64 build
+
+on:
+  push:
+    branches:
+      - termux/android-port
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+env:
+  RUST_VERSION: "1.99.0"
+  CARGO_TERM_COLOR: always
+
+jobs:
+  android-arm64:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Install Rust
+        run: |
+          rustup toolchain install "$RUST_VERSION" --profile minimal --target aarch64-linux-android
+          rustup default "$RUST_VERSION"
+
+      - name: Install Android NDK
+        uses: android-actions/setup-android@v3
+
+      - name: Configure Android NDK
+        shell: bash
+        run: |
+          sdkmanager --install "ndk;27.2.12479018"
+          ndk="$ANDROID_HOME/ndk/27.2.12479018"
+          toolchain="$ndk/toolchains/llvm/prebuilt/linux-x86_64/bin"
+          echo "ANDROID_NDK_HOME=$ndk" >> "$GITHUB_ENV"
+          echo "CC_aarch64_linux_android=$toolchain/aarch64-linux-android26-clang" >> "$GITHUB_ENV"
+          echo "AR_aarch64_linux_android=$toolchain/llvm-ar" >> "$GITHUB_ENV"
+          echo "CARGO_TARGET_AARCH64_LINUX_ANDROID_LINKER=$toolchain/aarch64-linux-android26-clang" >> "$GITHUB_ENV"
+
+      - name: Build OCD for Android ARM64
+        run: cargo build --release --locked -p ocd --target aarch64-linux-android
+
+      - name: Verify Android binary
+        shell: bash
+        run: |
+          bin="target/aarch64-linux-android/release/ocd"
+          test -x "$bin"
+          "$ANDROID_NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-readelf" -l "$bin" | grep -F "/system/bin/linker64"
+          file "$bin"
+          sha256sum "$bin"
+
+      - name: Publish test binary to draft release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tag="android-ci-${GITHUB_RUN_NUMBER}"
+          gh release create "$tag" target/aarch64-linux-android/release/ocd \
+            --repo "$GITHUB_REPOSITORY" \
+            --title "Android ARM64 CI build ${GITHUB_RUN_NUMBER}" \
+            --notes "Automated test build from commit ${GITHUB_SHA}. Not a stable release." \
+            --draft \
+            --prerelease
